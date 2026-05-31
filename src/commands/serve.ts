@@ -129,11 +129,15 @@ export async function runServe(
 
   const start = opts.startMcpServer ?? startMcpServer;
   await start(engine);
-  // startMcpServer's `await server.connect(transport)` resolves once the
-  // SDK has wired up its stdin 'data' listener; that listener keeps the
-  // event loop alive. We deliberately do NOT add `await new Promise(() =>
-  // {})` here — it would block this async frame and stop the lifecycle
-  // hooks from being able to call process.exit() cleanly.
+  // Keep the real stdio MCP process alive after the SDK has connected. On this
+  // Bun/macOS runtime, StdioServerTransport's stdin listener does not always
+  // keep the event loop alive by itself, so `gbrain serve` can exit cleanly
+  // before the MCP client finishes discovery. Lifecycle hooks above still
+  // terminate via process.exit(), so an unresolved promise is safe here.
+  // Test seams inject startMcpServer and expect runServe to resolve after setup.
+  if (!opts.startMcpServer) {
+    await new Promise<void>(() => {});
+  }
 }
 
 interface StdioLifecycleDeps {
